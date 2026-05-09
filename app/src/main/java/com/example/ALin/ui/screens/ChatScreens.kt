@@ -357,8 +357,8 @@ fun ChatScreen(
                             else -> String.format(java.util.Locale.getDefault(), "%d/%d/%d %02d:%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH)+1, cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
                         }
                         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            Text(timeText, fontSize = 11.sp, color = Color.Gray.copy(alpha = 0.7f),
-                                modifier = Modifier.background(Color.Gray.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp))
+                            Text(timeText, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp))
                         }
                     }
 

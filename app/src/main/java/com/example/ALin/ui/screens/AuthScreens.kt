@@ -238,14 +238,14 @@ fun LoginScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             HorizontalDivider(modifier = Modifier.weight(1f), color = Color.LightGray.copy(alpha = 0.5f))
-                            Text("  或  ", fontSize = 12.sp, color = Color.Gray)
+                            Text("  或  ", fontSize = 12.sp, color = Color.LightGray)
                             HorizontalDivider(modifier = Modifier.weight(1f), color = Color.LightGray.copy(alpha = 0.5f))
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
                         TextButton(onClick = onNavigateToRegister) {
-                            Text("没有账号？", color = Color.Gray)
+                            Text("没有账号？", color = Color.LightGray)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("立即注册", color = Color(0xFF667EEA), fontWeight = FontWeight.Bold)
                         }
@@ -410,7 +410,7 @@ fun RegisterScreen(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         TextButton(onClick = onBackToLogin) {
-                            Text("已有账号？", color = Color.Gray)
+                            Text("已有账号？", color = Color.LightGray)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("返回登录", color = Color(0xFF764BA2), fontWeight = FontWeight.Bold)
                         }

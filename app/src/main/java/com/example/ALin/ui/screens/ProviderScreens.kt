@@ -134,7 +134,7 @@ fun ProviderListScreen(
                         onClick = { expandedSection = if (isExpanded) null else "characters" }
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("预置角色：", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                            Text("预置角色：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(8.dp))
                             // Default assistant
                             val assistant = characters.find { it.id == 1L }
@@ -148,7 +148,7 @@ fun ProviderListScreen(
                             }
 
                             Spacer(modifier = Modifier.height(16.dp))
-                            Text("我的自定义角色：", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                            Text("我的自定义角色：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(8.dp))
                             characters.filter { it.id != 1L }.forEach { char ->
                                 CharacterRow(
@@ -190,7 +190,7 @@ fun ProviderListScreen(
                                 onUpdate = { characterViewModel.saveCharacter(it) }
                             )
                         } else {
-                            Box(Modifier.padding(16.dp)) { Text("未找到默认助手", color = Color.Gray) }
+                            Box(Modifier.padding(16.dp)) { Text("未找到默认助手", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
@@ -852,13 +852,13 @@ fun LlmProviderDetail(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            leadingIcon = { Icon(Icons.Default.Domain, null, tint = Color.Gray) },
+            leadingIcon = { Icon(Icons.Default.Domain, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             placeholder = { Text("服务商名称") },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.White.copy(alpha = 0.5f),
-                focusedContainerColor = Color.White
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                focusedContainerColor = MaterialTheme.colorScheme.surface
             )
         )
 
@@ -866,12 +866,12 @@ fun LlmProviderDetail(
             value = baseUrl,
             onValueChange = { baseUrl = it },
             label = { Text("API URL") },
-            leadingIcon = { Icon(Icons.Default.Link, null, tint = Color.Gray) },
+            leadingIcon = { Icon(Icons.Default.Link, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.White.copy(alpha = 0.5f),
-                focusedContainerColor = Color.White
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                focusedContainerColor = MaterialTheme.colorScheme.surface
             )
         )
 
@@ -881,13 +881,13 @@ fun LlmProviderDetail(
             value = apiKey,
             onValueChange = { apiKey = it },
             placeholder = { Text("API Key") },
-            leadingIcon = { Icon(Icons.Default.Key, null, tint = Color.Gray) },
+            leadingIcon = { Icon(Icons.Default.Key, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = {
                 IconButton(onClick = { showApiKey = !showApiKey }) {
                     Icon(
                         if (showApiKey) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = null,
-                        tint = Color.Gray
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
@@ -895,8 +895,8 @@ fun LlmProviderDetail(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.White.copy(alpha = 0.5f),
-                focusedContainerColor = Color.White
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                focusedContainerColor = MaterialTheme.colorScheme.surface
             )
         )
 
@@ -925,13 +925,13 @@ fun LlmProviderDetail(
                 onValueChange = {},
                 readOnly = true,
                 label = { Text(stringResource(R.string.label_model_id_title)) },
-                leadingIcon = { Icon(Icons.Default.SmartToy, null, tint = Color.Gray) },
+                leadingIcon = { Icon(Icons.Default.SmartToy, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.5f),
-                    focusedContainerColor = Color.White
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surface
                 )
             )
             ExposedDropdownMenu(
@@ -1005,7 +1005,7 @@ fun CompanionBehaviorSettings(
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("多段式气泡回复", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold))
-                Text("长回复自动拆分，像真人聊天", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Text("长回复自动拆分，像真人聊天", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(
                 checked = character.enableMultiBubble,
@@ -1026,7 +1026,7 @@ fun CompanionBehaviorSettings(
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("后台随机查岗", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold))
-                Text("伴侣会主动发起聊天 or 通话", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Text("伴侣会主动发起聊天 or 通话", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(
                 checked = character.enableRandomCheckIn,
@@ -1037,7 +1037,7 @@ fun CompanionBehaviorSettings(
         Text(
             "免打扰时间段（防半夜查岗）",
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
 

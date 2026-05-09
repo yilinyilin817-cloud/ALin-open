@@ -60,7 +60,7 @@ fun CharacterRow(
             Text(
                 character.personality, 
                 style = MaterialTheme.typography.bodyMedium, 
-                color = Color.Gray, 
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
         }
@@ -149,7 +149,7 @@ fun AddEditCharacterDialog(
         Surface(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             shape = RoundedCornerShape(28.dp),
-            color = Color.White
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
