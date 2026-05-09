@@ -255,14 +255,23 @@ fun MemberCenterScreen(
                 }
             }
 
-            // Theme selector section
+            // Theme selector section (Collapsible)
             item {
+                var isThemeExpanded by remember { mutableStateOf(false) }
                 val currentThemeId = mainViewModel.themeId.value
-                ThemeSelectorSection(
-                    currentThemeId = currentThemeId,
-                    isVip = isVip,
-                    onThemeSelected = { mainViewModel.setThemeId(it) }
-                )
+                
+                com.example.ALin.ui.components.ExpandableSettingCard(
+                    icon = Icons.Default.Palette,
+                    title = "主题风格定制",
+                    isExpanded = isThemeExpanded,
+                    onClick = { isThemeExpanded = !isThemeExpanded }
+                ) {
+                    ThemeSelectorSection(
+                        currentThemeId = currentThemeId,
+                        isVip = isVip,
+                        onThemeSelected = { mainViewModel.setThemeId(it) }
+                    )
+                }
             }
 
             if (isVip) {
@@ -713,49 +722,11 @@ fun ThemeSelectorSection(
     isVip: Boolean,
     onThemeSelected: (Int) -> Unit
 ) {
-    val themeColors = LocalThemeColors.current
-    
     Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 8.dp)
-        ) {
-            Icon(
-                Icons.Default.Palette,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                "主题风格",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            if (!isVip) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFFFD700).copy(alpha = 0.15f)
-                ) {
-                    Text(
-                        "VIP 专属",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        fontSize = 11.sp,
-                        color = Color(0xFFFFB300),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(16.dp),
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Current theme preview
@@ -870,6 +841,40 @@ fun ThemeSelectorSection(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun PrivilegeItem(title: String, isFree: Boolean, hasVip: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (isFree || hasVip) Icons.Default.CheckCircle else Icons.Default.Lock,
+                contentDescription = null,
+                tint = if (isFree || hasVip) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!isFree && !hasVip) {
+            Surface(
+                color = Color(0xFFFFD700).copy(alpha = 0.12f),
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Text(
+                    "VIP 专属",
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    fontSize = 10.sp, color = Color(0xFFFFB300), fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            Text("已解锁", fontSize = 11.sp, color = Color(0xFF4CAF50))
         }
     }
 }

@@ -550,12 +550,30 @@ class TtsProviderViewModel(private val repository: AlinRepository) : ViewModel()
             _syncStatus.value = "正在同步模型与语音..."
             val models = repository.syncTtsModels(provider)
             val voices = repository.syncTtsVoices(provider)
+            
             val modelsJson = if (models.isNotEmpty()) models.joinToString(",") { "${it.id}:${it.id}" } else provider.availableModels
             val voicesJson = if (voices.isNotEmpty()) voices.joinToString(",") { "${it.voice_id}:${it.name}" } else provider.availableVoices
-            repository.saveTtsProvider(provider.copy(availableModels = modelsJson, availableVoices = voicesJson))
+            
+            // Auto-select first model/voice if currently empty
+            var finalModelId = provider.modelId
+            if (finalModelId.isBlank() || finalModelId == "tts-1") {
+                models.firstOrNull()?.let { finalModelId = it.id }
+            }
+            var finalVoiceId = provider.voiceId
+            if (finalVoiceId.isBlank() || finalVoiceId == "alloy") {
+                voices.firstOrNull()?.let { finalVoiceId = it.voice_id }
+            }
+
+            repository.saveTtsProvider(provider.copy(
+                availableModels = modelsJson, 
+                availableVoices = voicesJson,
+                modelId = finalModelId,
+                voiceId = finalVoiceId
+            ))
+            
             val modelCount = if (models.isNotEmpty()) models.size else getAvailableModels(provider).size
             val voiceCount = if (voices.isNotEmpty()) voices.size else getAvailableVoices(provider).size
-            _syncStatus.value = "同步完成: ${modelCount} 个模型, ${voiceCount} 个语音"
+            _syncStatus.value = "同步完成: ${modelCount}模型 / ${voiceCount}声音"
             kotlinx.coroutines.delay(3000)
             _syncStatus.value = ""
         }
@@ -580,28 +598,34 @@ class TtsProviderViewModel(private val repository: AlinRepository) : ViewModel()
     fun testTts(provider: com.example.ALin.data.db.TtsProviderEntity, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                _syncStatus.value = "正在测试语音..."
-                // 先测试连接
-                val voices = repository.syncTtsVoices(provider)
-                if (voices.isEmpty() && provider.availableVoices.isBlank()) {
-                    _syncStatus.value = ""
-                    onResult(false, "无法获取语音列表，请检查 API URL 和 Key")
-                    return@launch
+                _syncStatus.value = "正在测试连接并同步..."
+                // 如果目前没有语音/模型，尝试先同步
+                val syncedVoices = if (provider.availableVoices.isBlank()) repository.syncTtsVoices(provider) else emptyList()
+                val syncedModels = if (provider.availableModels.isBlank()) repository.syncTtsModels(provider) else emptyList()
+                
+                if (syncedVoices.isNotEmpty() || syncedModels.isNotEmpty()) {
+                    val voicesJson = if (syncedVoices.isNotEmpty()) syncedVoices.joinToString(",") { "${it.voice_id}:${it.name}" } else provider.availableVoices
+                    val modelsJson = if (syncedModels.isNotEmpty()) syncedModels.joinToString(",") { "${it.id}:${it.id}" } else provider.availableModels
+                    repository.saveTtsProvider(provider.copy(availableVoices = voicesJson, availableModels = modelsJson))
                 }
+
+                _syncStatus.value = "正在试听生成..."
                 // 测试生成
-                val file = repository.generateSpeech("你好，这是语音测试。")
+                val file = repository.generateSpeech("你好，这是语音连接测试。")
                 if (file != null && file.exists()) {
                     val sizeKB = file.length() / 1024
-                    _syncStatus.value = ""
-                    onResult(true, "✅ 测试成功！生成 ${sizeKB}KB 音频，可用语音 ${if (voices.isNotEmpty()) voices.size else getAvailableVoices(provider).size} 个")
+                    _syncStatus.value = "✅ 测试通过！生成成功 (${sizeKB}KB)"
+                    onResult(true, "测试成功")
                 } else {
-                    _syncStatus.value = ""
-                    onResult(false, "❌ 语音生成失败，请检查模型和语音配置")
+                    _syncStatus.value = "❌ 语音生成失败，请检查模型ID和语音ID"
+                    onResult(false, "生成失败")
                 }
             } catch (e: Exception) {
-                _syncStatus.value = ""
-                onResult(false, "❌ 测试失败: ${e.message ?: "未知错误"}")
+                _syncStatus.value = "❌ 连接失败: ${e.message}"
+                onResult(false, e.message ?: "连接失败")
             }
+            kotlinx.coroutines.delay(3000)
+            _syncStatus.value = ""
         }
     }
 
@@ -654,10 +678,22 @@ class VoiceCallViewModel(private val repository: AlinRepository) : ViewModel() {
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
 
+    private val _isFloating = MutableStateFlow(false)
+    val isFloating: StateFlow<Boolean> = _isFloating.asStateFlow()
+
+    private val _isMinimized = MutableStateFlow(false)
+    val isMinimized: StateFlow<Boolean> = _isMinimized.asStateFlow()
+
+    private val _currentCharacter = MutableStateFlow<com.example.ALin.data.db.CharacterEntity?>(null)
+    val currentCharacter: StateFlow<com.example.ALin.data.db.CharacterEntity?> = _currentCharacter.asStateFlow()
+
     private var currentCharacterId: Long = 0L
 
     fun setCharacter(characterId: Long) {
         currentCharacterId = characterId
+        viewModelScope.launch {
+            _currentCharacter.value = repository.getCharacterById(characterId)
+        }
     }
 
     fun setListening() {
@@ -693,10 +729,20 @@ class VoiceCallViewModel(private val repository: AlinRepository) : ViewModel() {
         _isMuted.value = !_isMuted.value
     }
 
+    fun setFloating(floating: Boolean) {
+        _isFloating.value = floating
+    }
+
+    fun setMinimized(minimized: Boolean) {
+        _isMinimized.value = minimized
+    }
+
     fun endCall() {
         _callState.value = CallState.IDLE
         _currentSubtitle.value = ""
         _callHistory.value = emptyList()
+        _isFloating.value = false
+        _isMinimized.value = false
     }
 
     class Factory(private val repository: AlinRepository) : ViewModelProvider.Factory {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,18 +54,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController // 引入键盘控制器
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.ALin.R
+import com.example.ALin.data.AlinRepository
 import com.example.ALin.data.db.ChatMessageEntity
 import com.example.ALin.ui.viewmodels.ChatViewModel
 import com.example.ALin.ui.viewmodels.MainViewModel
+import com.example.ALin.ui.viewmodels.UserViewModel
 import com.example.ALin.utils.ImageUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
 
 private val stickerRegex = Regex("<sticker:(.*?)>")
 private val envAwarenessRegex = Regex("【系统环境感知：.*?】\\n?")
@@ -75,6 +80,7 @@ fun ChatScreen(
     viewModel: ChatViewModel,
     mainViewModel: MainViewModel,
     userViewModel: com.example.ALin.ui.viewmodels.UserViewModel,
+    voiceCallViewModel: com.example.ALin.ui.viewmodels.VoiceCallViewModel,
     characterId: Long,
     isHomeScreen: Boolean = false,
     onMenuClick: () -> Unit = {},
@@ -392,6 +398,7 @@ fun ChatScreen(
             VoiceCallFloatingOverlay(
                 character = character!!,
                 onClose = { showVoiceCallOverlay = false },
+                viewModel = voiceCallViewModel,
                 repository = (LocalContext.current.applicationContext as com.example.ALin.AlinApplication).repository
             )
         }
@@ -402,22 +409,25 @@ fun ChatScreen(
 fun VoiceCallFloatingOverlay(
     character: com.example.ALin.data.db.CharacterEntity,
     onClose: () -> Unit,
+    viewModel: com.example.ALin.ui.viewmodels.VoiceCallViewModel,
     repository: com.example.ALin.data.AlinRepository
 ) {
     val context = LocalContext.current
-    var callState by remember { mutableIntStateOf(0) }
-    var subtitle by remember { mutableStateOf("") }
+    val callState by viewModel.callState.collectAsState()
+    val subtitle by viewModel.currentSubtitle.collectAsState()
+    
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     val scope = rememberCoroutineScope()
 
+    // Draggable state
+    var offset by remember { mutableStateOf(Offset(0f, 0f)) }
+
     DisposableEffect(Unit) {
+        viewModel.setCharacter(character.id)
         onDispose {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.destroy()
-            mediaPlayer?.release()
-            speechRecognizer = null
-            mediaPlayer = null
+            speechRecognizer?.stopListening(); speechRecognizer?.destroy()
+            mediaPlayer?.release(); speechRecognizer = null; mediaPlayer = null
         }
     }
 
@@ -426,26 +436,27 @@ fun VoiceCallFloatingOverlay(
         val recognizer = speechRecognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
             speechRecognizer = it
             it.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { callState = 1; subtitle = "聆听中..." }
+                override fun onReadyForSpeech(params: Bundle?) { viewModel.setListening() }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
-                    if (callState == 1) scope.launch { kotlinx.coroutines.delay(500); startListening() }
+                    if (viewModel.callState.value == com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.LISTENING) {
+                        scope.launch { kotlinx.coroutines.delay(500); startListening() }
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                     if (text.isNotBlank()) {
-                        callState = 2; subtitle = "思考中..."
-                        scope.launch { repository.sendMessage(character.id, text) }
-                    } else if (callState == 1) {
+                        viewModel.onRecognized(text)
+                    } else if (viewModel.callState.value == com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.LISTENING) {
                         scope.launch { kotlinx.coroutines.delay(300); startListening() }
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                    if (text.isNotBlank()) subtitle = text
+                    viewModel.onPartialResult(text)
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -458,104 +469,110 @@ fun VoiceCallFloatingOverlay(
         recognizer.startListening(intent)
     }
 
-    fun speakAndResume(text: String) {
+    fun playAudio(text: String) {
         scope.launch {
             val file = repository.generateSpeech(text)
             if (file != null && file.exists()) {
                 try {
                     mediaPlayer?.release()
                     mediaPlayer = MediaPlayer().apply {
-                        setDataSource(file.absolutePath)
-                        prepare(); start()
-                        setOnCompletionListener {
-                            it.release(); file.delete()
-                            callState = 1; subtitle = ""
-                            startListening()
-                        }
+                        setDataSource(file.absolutePath); prepare(); start()
+                        setOnCompletionListener { it.release(); file.delete(); viewModel.onSpeechFinished() }
                     }
-                } catch (_: Exception) { file.delete(); callState = 1; subtitle = ""; startListening() }
-            } else {
-                callState = 1; subtitle = ""
-                startListening()
-            }
+                } catch (_: Exception) { file.delete(); viewModel.onSpeechFinished() }
+            } else { viewModel.onSpeechFinished() }
         }
     }
 
     LaunchedEffect(callState) {
-        if (callState == 2) {
-            var attempts = 0
-            while (attempts < 60) {
-                kotlinx.coroutines.delay(500)
-                val messages = repository.getMessages(character.id).first()
-                val last = messages.lastOrNull { it.role == "assistant" }
-                if (last != null && last.content.isNotBlank()) {
-                    callState = 3; subtitle = last.content
-                    speakAndResume(last.content)
-                    break
+        when (callState) {
+            com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.THINKING -> {
+                var attempts = 0
+                while (attempts < 60) {
+                    kotlinx.coroutines.delay(500)
+                    val messages = repository.getMessages(character.id).first()
+                    val last = messages.lastOrNull { it.role == "assistant" }
+                    if (last != null && last.content.isNotBlank()) {
+                        viewModel.onAiResponse(last.content)
+                        playAudio(last.content)
+                        break
+                    }
+                    attempts++
                 }
-                attempts++
+                if (attempts >= 60) { viewModel.onSpeechFinished() }
             }
-            if (attempts >= 60) { callState = 1; subtitle = ""; startListening() }
+            com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.LISTENING -> startListening()
+            else -> {}
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.7f))
-            .clickable(
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                indication = null
-            ) { }
-    ) {
-        Column(
+    // Floating Draggable Card
+    Box(modifier = Modifier.fillMaxSize()) {
+        Surface(
             modifier = Modifier
+                .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                .size(width = 170.dp, height = 240.dp)
                 .align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                modifier = Modifier.size(100.dp),
-                shape = CircleShape,
-                color = Color(0xFF2A2A4A),
-                shadowElevation = 12.dp
-            ) {
-                if (character.avatarUrl != null) {
-                    val avModel = remember(character.avatarUrl) {
-                        if (character.avatarUrl!!.startsWith("/")) java.io.File(character.avatarUrl!!) else character.avatarUrl
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, _, _ ->
+                        offset = Offset(offset.x + pan.x, offset.y + pan.y)
                     }
-                    AsyncImage(model = avModel, contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                } else {
-                    Box(contentAlignment = Alignment.Center) { Text(character.name.take(1), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold) }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(character.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
-            val statusColor = when (callState) {
-                1 -> Color(0xFF4A90E2); 2 -> Color(0xFFFFB300); 3 -> Color(0xFF4CAF50)
-                else -> Color.White.copy(alpha = 0.6f)
-            }
-            Text(subtitle.ifBlank { "准备就绪" }, color = statusColor, fontSize = 14.sp)
-
-            Spacer(modifier = Modifier.height(32.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(modifier = Modifier.size(56.dp), shape = CircleShape, color = Color(0xFFE53935), shadowElevation = 8.dp) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.clickable {
-                        speechRecognizer?.stopListening(); mediaPlayer?.release(); mediaPlayer = null
-                        speechRecognizer?.destroy(); speechRecognizer = null; onClose()
-                    }) { Icon(Icons.Default.CallEnd, "挂断", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                .shadow(16.dp, RoundedCornerShape(24.dp)),
+            color = Color.Black.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(24.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top control: minimize
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = { viewModel.setMinimized(true); onClose() }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.CloseFullscreen, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                    }
                 }
-                Surface(modifier = Modifier.size(72.dp), shape = CircleShape, color = if (callState == 0) Color(0xFF4A90E2) else Color(0xFFFFB300), shadowElevation = 8.dp) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.clickable {
-                        when (callState) {
-                            0 -> { callState = 1; startListening() }
-                            1 -> { speechRecognizer?.stopListening(); callState = 0; subtitle = "" }
-                        }
-                    }) {
-                        Icon(if (callState == 0) Icons.Default.Phone else Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(32.dp))
+
+                // Avatar
+                Surface(modifier = Modifier.size(64.dp), shape = CircleShape, color = Color(0xFF2A2A4A)) {
+                    val avatarUrl = character.avatarUrl
+                    if (avatarUrl != null) {
+                        val avModel = remember(avatarUrl) { if (avatarUrl.startsWith("/")) File(avatarUrl) else avatarUrl }
+                        AsyncImage(model = avModel, contentDescription = null, contentScale = ContentScale.Crop)
+                    } else {
+                        Box(contentAlignment = Alignment.Center) { Text(character.name.take(1), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+
+                Text(character.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+
+                val statusColor = when (callState) {
+                    com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.LISTENING -> Color(0xFF42A5F5)
+                    com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.THINKING -> Color(0xFFFFCA28)
+                    com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.SPEAKING -> Color(0xFF66BB6A)
+                    else -> Color.White.copy(alpha = 0.6f)
+                }
+                Text(
+                    text = when(callState) {
+                        com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.LISTENING -> "正在聆听..."
+                        com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.THINKING -> "思考中..."
+                        com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.SPEAKING -> "回复中..."
+                        else -> "准备就绪"
+                    },
+                    color = statusColor, fontSize = 11.sp
+                )
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { viewModel.endCall(); onClose() }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.CallEnd, null, tint = Color(0xFFEF5350), modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(onClick = {
+                        if (callState == com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.IDLE) { viewModel.setListening() }
+                        else { speechRecognizer?.stopListening(); viewModel.endCall(); onClose() }
+                    }, modifier = Modifier.size(40.dp)) {
+                        Icon(if (callState == com.example.ALin.ui.viewmodels.VoiceCallViewModel.CallState.IDLE) Icons.Default.Phone else Icons.Default.MicOff, null, tint = Color.White, modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -1213,163 +1230,393 @@ fun ChatInput(
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ChatInfoDialog(character: com.example.ALin.data.db.CharacterEntity, onDismiss: () -> Unit, onClearHistory: () -> Unit, onUpdateSettings: (Int, Boolean, String?, Float, Boolean) -> Unit, onUpdateCoreMemory: (String) -> Unit, onSummarizeCoreMemory: () -> Unit, isSummarizing: Boolean, onSearchOpen: () -> Unit, onUpdateVoiceStyle: (String) -> Unit = {}, isVip: Boolean = false, onToggleVoiceReply: (Boolean) -> Unit = {}, onExportChat: () -> Unit = {}, onToggleTimestamp: (Boolean) -> Unit = {}) {
+fun ChatInfoDialog(
+    character: com.example.ALin.data.db.CharacterEntity,
+    onDismiss: () -> Unit,
+    onClearHistory: () -> Unit,
+    onUpdateSettings: (Int, Boolean, String?, Float, Boolean) -> Unit,
+    onUpdateCoreMemory: (String) -> Unit,
+    onSummarizeCoreMemory: () -> Unit,
+    isSummarizing: Boolean,
+    onSearchOpen: () -> Unit,
+    onUpdateVoiceStyle: (String) -> Unit = {},
+    isVip: Boolean = false,
+    onToggleVoiceReply: (Boolean) -> Unit = {},
+    onExportChat: () -> Unit = {},
+    onToggleTimestamp: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     var coreMemoryText by remember(character.coreMemory) { mutableStateOf(character.coreMemory) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) { try { val localPath = com.example.ALin.utils.ImageUtils.saveImageToInternalStorage(context, uri); onUpdateSettings(character.contextLimit, character.enableLongContext, localPath, character.chatBackgroundOpacity, character.isMuted) } catch (e: Exception) {} }
+        if (uri != null) {
+            try {
+                val localPath = com.example.ALin.utils.ImageUtils.saveImageToInternalStorage(context, uri)
+                onUpdateSettings(character.contextLimit, character.enableLongContext, localPath, character.chatBackgroundOpacity, character.isMuted)
+            } catch (e: Exception) {}
+        }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                TopAppBar(title = { Text("聊天信息", style = MaterialTheme.typography.titleMedium) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-                Spacer(modifier = Modifier.height(8.dp))
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(12.dp)) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val avatarModel = remember(character.avatarUrl) { if (character.avatarUrl?.startsWith("/") == true) File(character.avatarUrl) else character.avatarUrl }
-                        AsyncImage(model = avatarModel, contentDescription = null, modifier = Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(character.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("核心记忆 (关键人设与重要事件)", modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
-                    OutlinedTextField(value = coreMemoryText, onValueChange = { coreMemoryText = it; onUpdateCoreMemory(it) }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 200.dp), placeholder = { Text("记录重要的约定、用户的喜好、关键剧情等...", fontSize = 14.sp) }, textStyle = MaterialTheme.typography.bodyMedium, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant), shape = RoundedCornerShape(8.dp))
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onSummarizeCoreMemory, modifier = Modifier.fillMaxWidth(), enabled = !isSummarizing, shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
-                        if (isSummarizing) { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(modifier = Modifier.width(8.dp)); Text("正在同步上下文记忆...") } else { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(modifier = Modifier.width(8.dp)); Text("从聊天记录中自动获取核心记忆") }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("AI 交互设定", modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("上下文连贯", style = MaterialTheme.typography.bodyLarge); Switch(checked = character.enableLongContext, onCheckedChange = { onUpdateSettings(character.contextLimit, it, character.chatBackgroundUrl, character.chatBackgroundOpacity, character.isMuted) }, modifier = Modifier.scale(0.8f))
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("上下文记忆上限", style = MaterialTheme.typography.bodyLarge); Text(if (character.contextLimit >= 100) "不限" else "${character.contextLimit} 条", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("聊天信息", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
-                        Slider(value = character.contextLimit.toFloat(), onValueChange = { val newLimit = if (it >= 99f) 100 else it.toInt(); onUpdateSettings(newLimit, character.enableLongContext, character.chatBackgroundUrl, character.chatBackgroundOpacity, character.isMuted) }, valueRange = 5f..100f, steps = 19)
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 40.dp)
+            ) {
+                // Character Header
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val avatarModel = remember(character.avatarUrl) {
+                                if (character.avatarUrl?.startsWith("/") == true) File(character.avatarUrl) else character.avatarUrl
+                            }
+                            AsyncImage(
+                                model = avatarModel,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(70.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(character.name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                                Spacer(modifier = Modifier.height(4.dp))
+                                val affinityLevel = com.example.ALin.utils.AffinityUtils.getLevel(character.affinity)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(affinityLevel.icon, fontSize = 12.sp)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "${affinityLevel.name} (好感度: ${character.affinity})",
+                                        fontSize = 12.sp,
+                                        color = affinityLevel.color,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("个性化展示", modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().clickable { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("设置当前聊天背景", style = MaterialTheme.typography.bodyLarge); Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                // Core Memory
+                item {
+                    SectionHeader("核心记忆 (关键人设与重要事件)")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = coreMemoryText,
+                            onValueChange = { coreMemoryText = it; onUpdateCoreMemory(it) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 100.dp, max = 200.dp),
+                            placeholder = { Text("记录重要的约定、用户的喜好、关键剧情等...", fontSize = 14.sp) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onSummarizeCoreMemory,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isSummarizing,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        ) {
+                            if (isSummarizing) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("正在同步上下文记忆...")
+                            } else {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("自动获取核心记忆")
+                            }
+                        }
                     }
-                    if (character.chatBackgroundUrl != null) {
+                }
+
+                // AI Settings
+                item {
+                    SectionHeader("AI 交互设定")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("上下文连贯", style = MaterialTheme.typography.bodyLarge)
+                            Switch(
+                                checked = character.enableLongContext,
+                                onCheckedChange = { onUpdateSettings(character.contextLimit, it, character.chatBackgroundUrl, character.chatBackgroundOpacity, character.isMuted) },
+                                modifier = Modifier.scale(0.8f)
+                            )
+                        }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         Column {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("背景透明度", style = MaterialTheme.typography.bodyLarge); Text("${(character.chatBackgroundOpacity * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            }
-                            Slider(value = character.chatBackgroundOpacity, onValueChange = { onUpdateSettings(character.contextLimit, character.enableLongContext, character.chatBackgroundUrl, it, character.isMuted) }, valueRange = 0.1f..1f)
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("语音风格设定", modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
-                    var voiceStyleText by remember(character.voiceStyle) { mutableStateOf(character.voiceStyle) }
-                    Text("选择角色的语音风格，会在语音通话和 TTS 朗读时自动添加风格标签", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = voiceStyleText,
-                        onValueChange = { voiceStyleText = it; onUpdateVoiceStyle(it) },
-                        placeholder = { Text("如：温柔、磁性、东北话、开心...", fontSize = 14.sp) },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val presetStyles = listOf("温柔", "高冷", "活泼", "磁性", "甜美", "沙哑", "东北话", "四川话", "粤语", "开心", "悲伤", "慵懒")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        presetStyles.forEach { style ->
-                            val selected = voiceStyleText == style
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.clickable { voiceStyleText = if (selected) "" else style; onUpdateVoiceStyle(if (selected) "" else style) }
-                            ) {
+                                Text("上下文记忆上限", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    style,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    fontSize = 12.sp,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (character.contextLimit >= 100) "不限" else "${character.contextLimit} 条",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
+                            Slider(
+                                value = character.contextLimit.toFloat(),
+                                onValueChange = { val newLimit = if (it >= 99f) 100 else it.toInt(); onUpdateSettings(newLimit, character.enableLongContext, character.chatBackgroundUrl, character.chatBackgroundOpacity, character.isMuted) },
+                                valueRange = 5f..100f,
+                                steps = 19
+                            )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("AI 语音回复", modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("语音回复", style = MaterialTheme.typography.bodyLarge)
-                                if (!isVip) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFFF9800).copy(alpha = 0.15f)) {
-                                        Text("VIP", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = Color(0xFFFF9800), fontWeight = FontWeight.Bold)
+
+                // Style Settings
+                item {
+                    SectionHeader("语音风格设定")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        var voiceStyleText by remember(character.voiceStyle) { mutableStateOf(character.voiceStyle) }
+                        Text("系统会自动在文本开头添加风格标签，如：(温柔)你好呀~", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = voiceStyleText,
+                            onValueChange = { voiceStyleText = it; onUpdateVoiceStyle(it) },
+                            placeholder = { Text("如：温柔、磁性、粤语...", fontSize = 14.sp) },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val presetStyles = listOf("温柔", "高冷", "活泼", "磁性", "甜美", "沙哑", "东北话", "四川话", "粤语", "开心", "悲伤", "慵懒")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            presetStyles.forEach { style ->
+                                val selected = voiceStyleText == style
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                    modifier = Modifier.clickable {
+                                        val nextStyle = if (selected) "" else style
+                                        voiceStyleText = nextStyle
+                                        onUpdateVoiceStyle(nextStyle)
                                     }
+                                ) {
+                                    Text(
+                                        style,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        fontSize = 12.sp,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-                            Text("AI 回复时自动生成语音消息", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(
-                            checked = character.enableVoiceReply,
-                            onCheckedChange = { enabled ->
-                                if (isVip) {
-                                    onToggleVoiceReply(enabled)
+                    }
+                }
+
+                // Personalized
+                item {
+                    SectionHeader("界面展示设定")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("设置当前聊天背景", style = MaterialTheme.typography.bodyLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (character.chatBackgroundUrl != null) {
+                                    Text("已设置", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 4.dp))
                                 }
-                            },
-                            modifier = Modifier.scale(0.8f),
-                            enabled = isVip
-                        )
-                    }
-                    if (!isVip) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("语音回复为 VIP 专属功能，请先开通会员", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9800))
+                                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                        if (character.chatBackgroundUrl != null) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                            Column {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("背景透明度", style = MaterialTheme.typography.bodyLarge)
+                                    Text("${(character.chatBackgroundOpacity * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                                Slider(
+                                    value = character.chatBackgroundOpacity,
+                                    onValueChange = { onUpdateSettings(character.contextLimit, character.enableLongContext, character.chatBackgroundUrl, it, character.isMuted) },
+                                    valueRange = 0.1f..1f
+                                )
+                            }
+                            TextButton(
+                                onClick = { onUpdateSettings(character.contextLimit, character.enableLongContext, null, 1f, character.isMuted) },
+                                modifier = Modifier.align(Alignment.End),
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("移除背景")
+                            }
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("显示消息时间", style = MaterialTheme.typography.bodyLarge); Switch(checked = character.showTimestamp, onCheckedChange = { onToggleTimestamp(it) }, modifier = Modifier.scale(0.8f))
+
+                // Voice Reply
+                item {
+                    SectionHeader("AI 语音回复")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("语音回复", style = MaterialTheme.typography.bodyLarge)
+                                    if (!isVip) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFFF9800).copy(alpha = 0.15f)) {
+                                            Text("VIP", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = Color(0xFFFF9800), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Text("AI 回复时自动生成语音消息", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = character.enableVoiceReply,
+                                onCheckedChange = { enabled -> if (isVip) onToggleVoiceReply(enabled) },
+                                modifier = Modifier.scale(0.8f),
+                                enabled = isVip
+                            )
+                        }
+                        if (!isVip) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("语音回复为 VIP 专属功能，请先开通会员", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9800))
+                        }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    MenuItem("查找聊天记录", Icons.Default.Search) { onSearchOpen() }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("消息免打扰", style = MaterialTheme.typography.bodyLarge); Switch(checked = character.isMuted, onCheckedChange = { onUpdateSettings(character.contextLimit, character.enableLongContext, character.chatBackgroundUrl, character.chatBackgroundOpacity, it) }, modifier = Modifier.scale(0.8f))
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    MenuItem("导出聊天记录", Icons.Default.IosShare) { onExportChat() }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    MenuItem("清空聊天记录", Icons.Default.DeleteOutline, isRed = true) { onClearHistory() }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
-                // 底部安全区域
-                Spacer(modifier = Modifier.navigationBarsPadding())
+
+                // More Settings
+                item {
+                    SectionHeader("更多操作")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("显示消息时间", style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = character.showTimestamp, onCheckedChange = { onToggleTimestamp(it) }, modifier = Modifier.scale(0.8f))
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        MenuItem("查找聊天记录", Icons.Default.Search) { onSearchOpen() }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("消息免打扰", style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = character.isMuted, onCheckedChange = { onUpdateSettings(character.contextLimit, character.enableLongContext, character.chatBackgroundUrl, character.chatBackgroundOpacity, it) }, modifier = Modifier.scale(0.8f))
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        MenuItem("导出聊天记录", Icons.Default.IosShare) { onExportChat() }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        MenuItem("重置角色设定", Icons.Default.Refresh) {
+                            onUpdateSettings(20, true, null, 1f, false)
+                            onToggleTimestamp(false)
+                            onUpdateVoiceStyle("")
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        MenuItem("清空聊天记录", Icons.Default.DeleteOutline, isRed = true) { onClearHistory() }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(40.dp))
+                }
             }
         }
     }
+}
+
+@Composable
+fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
+    )
 }
 
 @Composable
