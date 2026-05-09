@@ -65,125 +65,119 @@ fun MomentScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            item {
-                MomentHeader(
-                    mainViewModel = mainViewModel,
-                    onUpdateBackground = { url -> mainViewModel.setMomentsBackground(url) },
-                    onBack = onBack,
-                    onPostClick = { showUserPostDialog = true },
-                    onAiClick = {
-                        if (activeCharacter != null && !isGenerating) {
-                            isGenerating = true
-                            viewModel.generateMoment(activeCharacter.id)
-                        }
-                    },
-                    isGenerating = isGenerating
-                )
-            }
-
-            items(moments, key = { it.id }) { moment ->
-                val characterName = if (moment.characterId == -1L) "我" else charactersMap[moment.characterId]?.name ?: "未知"
-                val characterAvatar = if (moment.characterId == -1L) userAvatarPath else charactersMap[moment.characterId]?.avatarUrl
-
-                val commentsFlow = remember(moment.id) { viewModel.getComments(moment.id) }
-                val comments by commentsFlow.collectAsState(initial = emptyList())
-
-                MomentItem(
-                    moment = moment,
-                    characterName = characterName,
-                    characterAvatar = characterAvatar,
-                    comments = comments,
-                    charactersMap = charactersMap,
-                    userAvatarPath = userAvatarPath,
-                    onLike = { viewModel.toggleLike(moment.id) },
-                    onComment = { viewModel.addComment(moment.id, it) },
-                    onDelete = { viewModel.deleteMoment(moment.id) }
-                )
-            }
-
-            if (moments.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            ) {
                 item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(60.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.PhotoLibrary,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                "暂无动态",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                "点击右上角发布你的第一条朋友圈",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            )
+                    MomentHeader(
+                        mainViewModel = mainViewModel,
+                        onUpdateBackground = { url -> mainViewModel.setMomentsBackground(url) },
+                        onBack = onBack,
+                        onPostClick = { showUserPostDialog = true },
+                        onAiClick = {
+                            if (activeCharacter != null && !isGenerating) {
+                                isGenerating = true
+                                viewModel.generateMoment(activeCharacter.id)
+                            }
+                        },
+                        isGenerating = isGenerating
+                    )
+                }
+
+                items(moments, key = { it.id }) { moment ->
+                    val characterName = if (moment.characterId == -1L) "我" else charactersMap[moment.characterId]?.name ?: "未知"
+                    val characterAvatar = if (moment.characterId == -1L) userAvatarPath else charactersMap[moment.characterId]?.avatarUrl
+
+                    val commentsFlow = remember(moment.id) { viewModel.getComments(moment.id) }
+                    val comments by commentsFlow.collectAsState(initial = emptyList())
+
+                    MomentItem(
+                        moment = moment,
+                        characterName = characterName,
+                        characterAvatar = characterAvatar,
+                        comments = comments,
+                        charactersMap = charactersMap,
+                        userAvatarPath = userAvatarPath,
+                        onLike = { viewModel.toggleLike(moment.id) },
+                        onComment = { viewModel.addComment(moment.id, it) },
+                        onDelete = { viewModel.deleteMoment(moment.id) }
+                    )
+                }
+
+                if (moments.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(60.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(64.dp)
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    "暂无动态",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "点击右上角发布你的第一条朋友圈",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
                         }
                     }
                 }
+
+                item { Spacer(modifier = Modifier.height(80.dp)) }
             }
-
-            // 底部留白
-            item { Spacer(modifier = Modifier.height(80.dp)) }
         }
-    }
 
-    if (showUserPostDialog) {
-        AlertDialog(
-            onDismissRequest = { showUserPostDialog = false },
-            title = {
-                Text("发布朋友圈", fontWeight = FontWeight.Bold)
-            },
-            text = {
-                OutlinedTextField(
-                    value = userPostContent,
-                    onValueChange = { userPostContent = it },
-                    modifier = Modifier.fillMaxWidth().height(140.dp),
-                    placeholder = { Text("这一刻的想法...") },
-                    shape = RoundedCornerShape(16.dp)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (userPostContent.isNotBlank()) {
-                            viewModel.postUserMoment(userPostContent)
-                            userPostContent = ""
-                            showUserPostDialog = false
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("发布")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUserPostDialog = false }) {
-                    Text("取消")
-                }
-            },
-            shape = RoundedCornerShape(24.dp)
-        )
-    }
+        if (showUserPostDialog) {
+            AlertDialog(
+                onDismissRequest = { showUserPostDialog = false },
+                title = { Text("发布朋友圈", fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = userPostContent,
+                        onValueChange = { userPostContent = it },
+                        modifier = Modifier.fillMaxWidth().height(140.dp),
+                        placeholder = { Text("这一刻的想法...") },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (userPostContent.isNotBlank()) {
+                                viewModel.postUserMoment(userPostContent)
+                                userPostContent = ""
+                                showUserPostDialog = false
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("发布") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showUserPostDialog = false }) { Text("取消") }
+                },
+                shape = RoundedCornerShape(24.dp)
+            )
+        }
 
-    // 当 AI 生成完成后重置状态
-    LaunchedEffect(moments.size) {
-        isGenerating = false
+        LaunchedEffect(moments.size) {
+            isGenerating = false
+        }
     }
 }
 
@@ -229,7 +223,6 @@ fun MomentHeader(
             contentScale = ContentScale.Crop
         )
 
-        // 顶部渐变遮罩
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -242,7 +235,6 @@ fun MomentHeader(
                 )
         )
 
-        // 底部渐变遮罩
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,14 +247,13 @@ fun MomentHeader(
                 )
         )
 
-        // 顶部标题栏：返回 + 标题 + 操作按钮
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
                 .align(Alignment.TopStart),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             IconButton(onClick = onBack) {
                 Icon(
@@ -387,7 +378,7 @@ fun MomentItem(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
         color = Color.White,
         shadowElevation = 0.5.dp
     ) {
@@ -398,9 +389,8 @@ fun MomentItem(
                     onClick = { showActionPopup = false },
                     onLongClick = { if (onDelete != null) showDeleteConfirm = true }
                 )
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            // 头像
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -528,7 +518,6 @@ fun MomentItem(
                     }
                 }
 
-                // 点赞 & 评论区域
                 if (moment.isLiked || comments.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -574,7 +563,6 @@ fun MomentItem(
                                     modifier = Modifier.padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    // 评论头像
                                     val commentAvatarUrl = if (comment.characterId != null) {
                                         charactersMap[comment.characterId]?.avatarUrl
                                     } else {
@@ -627,7 +615,6 @@ fun MomentItem(
                     }
                 }
 
-                // 评论输入框
                 AnimatedVisibility(
                     visible = showCommentInput,
                     enter = expandVertically() + fadeIn(),

@@ -281,16 +281,17 @@ fun VoiceCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(56.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
                     IconButton(onClick = {
                         stopListening(); viewModel.endCall(); onBack()
-                    }) {
+                    }, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 8.dp)) {
                         Text(
                             text = character?.name ?: "语音通话",
                             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp

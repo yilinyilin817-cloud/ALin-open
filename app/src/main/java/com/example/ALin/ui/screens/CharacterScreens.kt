@@ -44,6 +44,7 @@ fun CharacterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .widthIn(max = 480.dp)
             .clickable { onSelect() }
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -243,10 +244,12 @@ fun CharacterListScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("AI 角色管理") },
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = { Text("AI 角色管理", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 8.dp)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }
@@ -272,7 +275,7 @@ fun CharacterListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(characters) { character ->
@@ -309,10 +312,12 @@ fun AddEditCharacterScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(if (character == null) "新增 AI 角色" else "编辑 AI 角色") },
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = { Text(if (character == null) "新增 AI 角色" else "编辑 AI 角色", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 8.dp)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }

@@ -233,16 +233,15 @@ fun ChatScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (isSearching) {
-                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))) {
-                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                Box(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f)).statusBarsPadding()) {
                     SearchTopBar(query = searchQuery, onQueryChange = { searchQuery = it }, onClose = { isSearching = false; searchQuery = "" })
                 }
             } else {
                 TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    windowInsets = WindowInsets.statusBars,
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
                     title = {
-                        Column(verticalArrangement = Arrangement.Center) {
+                        Column(verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxHeight().padding(top = 8.dp)) {
                             Text(
                                 text = if (isHomeScreen) (character?.name ?: stringResource(R.string.title_home)) else (character?.name ?: ""),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
@@ -267,11 +266,12 @@ fun ChatScreen(
                         }
                     },
                     navigationIcon = {
-                        if (isHomeScreen) IconButton(onClick = { showTools = false; keyboardController?.hide(); onMenuClick() }) { Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu)) }
-                        else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.desc_back)) }
+                        val iconModifier = Modifier.fillMaxHeight().padding(top = 4.dp)
+                        if (isHomeScreen) IconButton(onClick = { showTools = false; keyboardController?.hide(); onMenuClick() }, modifier = iconModifier) { Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu)) }
+                        else IconButton(onClick = onBack, modifier = iconModifier) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.desc_back)) }
                     },
                     actions = {
-                        IconButton(onClick = { showChatInfo = true }) { Icon(Icons.Default.MoreHoriz, contentDescription = "聊天信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        IconButton(onClick = { showChatInfo = true }, modifier = Modifier.fillMaxHeight().padding(top = 4.dp)) { Icon(Icons.Default.MoreHoriz, contentDescription = "聊天信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
                 )
@@ -788,11 +788,20 @@ fun ParticleEffectCanvas(modifier: Modifier = Modifier, effectType: Int = 0) {
 fun SearchTopBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
     val keyboardController = LocalSoftwareKeyboardController.current
     TopAppBar(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(56.dp),
         windowInsets = WindowInsets(0, 0, 0, 0),
-        title = { TextField(value = query, onValueChange = onQueryChange, placeholder = { Text("搜索聊天记录...") }, modifier = Modifier.fillMaxWidth(), colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), singleLine = true) },
-        navigationIcon = { IconButton(onClick = { keyboardController?.hide(); onClose() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "取消搜索") } },
-        actions = { if (query.isNotBlank()) IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Clear, contentDescription = "清除") } },
+        title = { 
+            TextField(
+                value = query, 
+                onValueChange = onQueryChange, 
+                placeholder = { Text("搜索聊天记录...") }, 
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp), 
+                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), 
+                singleLine = true
+            ) 
+        },
+        navigationIcon = { IconButton(onClick = { keyboardController?.hide(); onClose() }, modifier = Modifier.padding(top = 4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "取消搜索") } },
+        actions = { if (query.isNotBlank()) IconButton(onClick = { onQueryChange("") }, modifier = Modifier.padding(top = 4.dp)) { Icon(Icons.Default.Clear, contentDescription = "清除") } },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
     )
 }
@@ -1268,9 +1277,11 @@ fun ChatInfoDialog(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("聊天信息", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) },
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = { Text("聊天信息", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 8.dp)) },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.padding(top = 4.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     },

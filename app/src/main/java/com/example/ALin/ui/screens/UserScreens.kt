@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ALin.ui.theme.LocalThemeColors
 import com.example.ALin.ui.theme.themePresets
 import com.example.ALin.ui.viewmodels.MainViewModel
 import com.example.ALin.ui.viewmodels.UserViewModel
@@ -73,21 +72,23 @@ fun MemberCenterScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets.statusBars,
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
                         "会员中心",
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp)
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = onMenuClick) {
+                    IconButton(onClick = onMenuClick, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.Default.Menu, contentDescription = "Menu")
                     }
                 },
@@ -98,286 +99,283 @@ fun MemberCenterScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            item {
-                VipCard(
-                    level = vipStatus?.vipLevel ?: 0,
-                    name = vipStatus?.vipName ?: "普通用户",
-                    expiry = vipStatus?.expireTime ?: "永不过期",
-                    pulseScale = pulseScale
-                )
-            }
-
-            // Member Growth Progress
-            item {
-                val currentPoints = pointsInfo?.totalPoints ?: 0
-                val nextLevelPoints = when(vipStatus?.vipLevel ?: 0) {
-                    0 -> 500
-                    1 -> 1500
-                    2 -> 3000
-                    3 -> 6000
-                    4 -> 10000
-                    else -> 20000
-                }
-                val progress = (currentPoints.toFloat() / nextLevelPoints).coerceIn(0f, 1f)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("等级成长", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                        Text("${currentPoints} / ${nextLevelPoints}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "再获得 ${nextLevelPoints - currentPoints} 积分即可升级至下一级会员",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    InfoCard(
-                        modifier = Modifier.weight(1f),
-                        title = "当前积分",
-                        value = pointsInfo?.totalPoints?.toString() ?: "0",
-                        icon = Icons.Default.MonetizationOn,
-                        color = Color(0xFFFFB300)
-                    )
-                    InfoCard(
-                        modifier = Modifier.weight(1f),
-                        title = "连续签到",
-                        value = "${checkinStatus?.streak ?: 0} 天",
-                        icon = Icons.Default.EventAvailable,
-                        color = Color(0xFF4CAF50),
-                        onClick = { if (checkinStatus?.checkedToday == false) viewModel.checkin() }
-                    )
-                }
-            }
-
-            item {
-                Text(
-                    "每日任务",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                ) {
-                    ListItem(
-                        headlineContent = { Text("每日签到") },
-                        supportingContent = { Text(if (checkinStatus?.checkedToday == true) "今日已签到" else "签到领积分") },
-                        leadingContent = { Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF4CAF50)) },
-                        trailingContent = {
-                            Button(
-                                onClick = { viewModel.checkin() },
-                                enabled = checkinStatus?.checkedToday == false && !isLoading,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(if (checkinStatus?.checkedToday == true) "已签到" else "签到")
-                            }
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
-                    ListItem(
-                        headlineContent = { Text("积分充值") },
-                        supportingContent = { Text("获取更多点数") },
-                        leadingContent = { Icon(Icons.Default.AddCard, null, tint = Color(0xFFFFB300)) },
-                        trailingContent = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.clickable {
-                            viewModel.getRechargeUrl { url ->
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                context.startActivity(intent)
-                            }
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
-                    ListItem(
-                        headlineContent = { Text("兑换码") },
-                        supportingContent = { Text("输入兑换码激活 VIP 或积分") },
-                        leadingContent = { Icon(Icons.Default.Redeem, null, tint = MaterialTheme.colorScheme.tertiary) },
-                        trailingContent = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        modifier = Modifier.clickable { showRedeemDialog = true }
-                    )
-                }
-            }
-
-            // VIP Privileges Comparison
-            item {
-                Text(
-                    "会员特权",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PrivilegeItem("聊天记录云端同步", true, isVip)
-                    PrivilegeItem("无限聊天次数", true, isVip)
-                    PrivilegeItem("专属流光气泡", false, isVip)
-                    PrivilegeItem("多种粒子动效", false, isVip)
-                    PrivilegeItem("自定义启动页", false, isVip)
-                    PrivilegeItem("语音回复功能", false, isVip)
-                }
-            }
-
-            // Theme selector section (Collapsible)
-            item {
-                var isThemeExpanded by remember { mutableStateOf(false) }
-                val currentThemeId = mainViewModel.themeId.value
-                
-                com.example.ALin.ui.components.ExpandableSettingCard(
-                    icon = Icons.Default.Palette,
-                    title = "主题风格定制",
-                    isExpanded = isThemeExpanded,
-                    onClick = { isThemeExpanded = !isThemeExpanded }
-                ) {
-                    ThemeSelectorSection(
-                        currentThemeId = currentThemeId,
-                        isVip = isVip,
-                        onThemeSelected = { mainViewModel.setThemeId(it) }
-                    )
-                }
-            }
-
-            if (isVip) {
-                item {
-                    VipExclusiveSettings(
-                        viewModel = viewModel,
-                        mainViewModel = mainViewModel,
-                        isLoading = isLoading,
-                        onDeleteCloudChat = { showDeleteConfirmDialog = true }
-                    )
-                }
-            } else {
-                item { NonVipPromotionCard() }
-            }
-        }
-
-        if (isLoading) {
-            Box(
+        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.3f))
-                    .clickable(enabled = false) {},
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                CircularProgressIndicator()
-            }
-        }
-
-        if (showRedeemDialog) {
-            AlertDialog(
-                onDismissRequest = { showRedeemDialog = false },
-                title = { Text("使用兑换码") },
-                text = {
-                    TextField(
-                        value = redeemCode,
-                        onValueChange = { redeemCode = it },
-                        placeholder = { Text("输入兑换码") },
-                        modifier = Modifier.fillMaxWidth()
+                item {
+                    VipCard(
+                        level = vipStatus?.vipLevel ?: 0,
+                        name = vipStatus?.vipName ?: "普通用户",
+                        expiry = vipStatus?.expireTime ?: "永不过期",
+                        pulseScale = pulseScale
                     )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.redeemCode(redeemCode)
-                        showRedeemDialog = false
-                        redeemCode = ""
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRedeemDialog = false }) { Text("取消") }
                 }
-            )
-        }
 
-        if (showDeleteConfirmDialog) {
-            AlertDialog(
-                onDismissRequest = { showDeleteConfirmDialog = false },
-                title = { Text("确认删除云端记录？") },
-                text = { Text("这将永久删除您在云端存储的所有聊天记录，本地记录不受影响。此操作不可逆！") },
-                confirmButton = {
-                    TextButton(
-                        onClick = { viewModel.deleteCloudChat(); showDeleteConfirmDialog = false },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
-                    ) { Text("确定删除") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("取消") }
+                item {
+                    val currentPoints = pointsInfo?.totalPoints ?: 0
+                    val nextLevelPoints = when(vipStatus?.vipLevel ?: 0) {
+                        0 -> 500
+                        1 -> 1500
+                        2 -> 3000
+                        3 -> 6000
+                        4 -> 10000
+                        else -> 20000
+                    }
+                    val progress = (currentPoints.toFloat() / nextLevelPoints).coerceIn(0f, 1f)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("等级成长", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                            Text("${currentPoints} / ${nextLevelPoints}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "再获得 ${nextLevelPoints - currentPoints} 积分即可升级至下一级会员",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-            )
+
+                item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        InfoCard(
+                            modifier = Modifier.weight(1f),
+                            title = "当前积分",
+                            value = pointsInfo?.totalPoints?.toString() ?: "0",
+                            icon = Icons.Default.MonetizationOn,
+                            color = Color(0xFFFFB300)
+                        )
+                        InfoCard(
+                            modifier = Modifier.weight(1f),
+                            title = "连续签到",
+                            value = "${checkinStatus?.streak ?: 0} 天",
+                            icon = Icons.Default.EventAvailable,
+                            color = Color(0xFF4CAF50),
+                            onClick = { if (checkinStatus?.checkedToday == false) viewModel.checkin() }
+                        )
+                    }
+                }
+
+                item {
+                    Text(
+                        "每日任务",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                    ) {
+                        ListItem(
+                            headlineContent = { Text("每日签到") },
+                            supportingContent = { Text(if (checkinStatus?.checkedToday == true) "今日已签到" else "签到领积分") },
+                            leadingContent = { Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF4CAF50)) },
+                            trailingContent = {
+                                Button(
+                                    onClick = { viewModel.checkin() },
+                                    enabled = checkinStatus?.checkedToday == false && !isLoading,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(if (checkinStatus?.checkedToday == true) "已签到" else "签到")
+                                }
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
+                        ListItem(
+                            headlineContent = { Text("积分充值") },
+                            supportingContent = { Text("获取更多点数") },
+                            leadingContent = { Icon(Icons.Default.AddCard, null, tint = Color(0xFFFFB300)) },
+                            trailingContent = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            modifier = Modifier.clickable {
+                                viewModel.getRechargeUrl { url ->
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    context.startActivity(intent)
+                                }
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
+                        ListItem(
+                            headlineContent = { Text("兑换码") },
+                            supportingContent = { Text("输入兑换码激活 VIP 或积分") },
+                            leadingContent = { Icon(Icons.Default.Redeem, null, tint = MaterialTheme.colorScheme.tertiary) },
+                            trailingContent = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            modifier = Modifier.clickable { showRedeemDialog = true }
+                        )
+                    }
+                }
+
+                item {
+                    Text(
+                        "会员特权",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PrivilegeItem("聊天记录云端同步", true, isVip)
+                        PrivilegeItem("无限聊天次数", true, isVip)
+                        PrivilegeItem("专属流光气泡", false, isVip)
+                        PrivilegeItem("多种粒子动效", false, isVip)
+                        PrivilegeItem("自定义启动页", false, isVip)
+                        PrivilegeItem("语音回复功能", false, isVip)
+                    }
+                }
+
+                item {
+                    var isThemeExpanded by remember { mutableStateOf(false) }
+                    val currentThemeId = mainViewModel.themeId.value
+                    
+                    com.example.ALin.ui.components.ExpandableSettingCard(
+                        icon = Icons.Default.Palette,
+                        title = "主题风格定制",
+                        isExpanded = isThemeExpanded,
+                        onClick = { isThemeExpanded = !isThemeExpanded }
+                    ) {
+                        ThemeSelectorSection(
+                            currentThemeId = currentThemeId,
+                            isVip = isVip,
+                            onThemeSelected = { mainViewModel.setThemeId(it) }
+                        )
+                    }
+                }
+
+                if (isVip) {
+                    item {
+                        VipExclusiveSettings(
+                            viewModel = viewModel,
+                            mainViewModel = mainViewModel,
+                            isLoading = isLoading,
+                            onDeleteCloudChat = { showDeleteConfirmDialog = true }
+                        )
+                    }
+                } else {
+                    item { NonVipPromotionCard() }
+                }
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.3f))
+                        .clickable(enabled = false) {},
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            if (showRedeemDialog) {
+                AlertDialog(
+                    onDismissRequest = { showRedeemDialog = false },
+                    title = { Text("使用兑换码") },
+                    text = {
+                        TextField(
+                            value = redeemCode,
+                            onValueChange = { redeemCode = it },
+                            placeholder = { Text("输入兑换码") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.redeemCode(redeemCode)
+                            showRedeemDialog = false
+                            redeemCode = ""
+                        }) { Text("确定") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRedeemDialog = false }) { Text("取消") }
+                    }
+                )
+            }
+
+            if (showDeleteConfirmDialog) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirmDialog = false },
+                    title = { Text("确认删除云端记录？") },
+                    text = { Text("这将永久删除您在云端存储的所有聊天记录，本地记录不受影响。此操作不可逆！") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { viewModel.deleteCloudChat(); showDeleteConfirmDialog = false },
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                        ) { Text("确定删除") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("取消") }
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
 fun VipCard(level: Int, name: String, expiry: String, pulseScale: Float = 1f) {
-    // 【完美对齐原后端】：匹配 1~5 级的 VIP 逻辑
     val actualLevel = when {
         level >= 5 || name.contains("黑金") || name.contains("Black") -> 5
         level == 4 || name.contains("钻石") || name.contains("Diamond") -> 4
         level == 3 || name.contains("白金") || name.contains("Platinum") -> 3
         level == 2 || name.contains("金卡") || name.contains("Gold") -> 2
         level == 1 || name.contains("银卡") || name.contains("Silver") -> 1
-        level > 0 -> level.coerceIn(1, 5) // 如果后端给了未知正数，限制在 1-5 之间
+        level > 0 -> level.coerceIn(1, 5)
         else -> 0
     }
 
-    // 根据 5 个等级定义专属的高级质感渐变与配色
     val (gradient, textColor, subTextColor, badgeColor) = when (actualLevel) {
-        1 -> listOf( // 银卡 (Silver)
+        1 -> listOf(
             Brush.linearGradient(listOf(Color(0xFFE0E0E0), Color(0xFFF5F5F5), Color(0xFFBDBDBD))),
             Color(0xFF424242), Color(0xFF616161), Color.White.copy(alpha = 0.6f)
         )
-        2 -> listOf( // 金卡 (Gold)
+        2 -> listOf(
             Brush.linearGradient(listOf(Color(0xFFFFDF00), Color(0xFFFFE57F), Color(0xFFD4AF37))),
             Color(0xFF5C4033), Color(0xFF8B6508), Color.White.copy(alpha = 0.5f)
         )
-        3 -> listOf( // 白金卡 (Platinum) - 高级灰蓝色
+        3 -> listOf(
             Brush.linearGradient(listOf(Color(0xFFE4E9F2), Color(0xFFF8FAFC), Color(0xFF94A3B8))),
             Color(0xFF1E293B), Color(0xFF334155), Color.White.copy(alpha = 0.7f)
         )
-        4 -> listOf( // 钻石卡 (Diamond) - 绚丽青蓝色
+        4 -> listOf(
             Brush.linearGradient(listOf(Color(0xFFE0F7FA), Color(0xFFB2EBF2), Color(0xFF80DEEA))),
             Color(0xFF006064), Color(0xFF00838F), Color.White.copy(alpha = 0.6f)
         )
-        5 -> listOf( // 黑金卡 (Black) - 顶级暗金
+        5 -> listOf(
             Brush.linearGradient(
                 colors = listOf(Color(0xFF2C2C2C), Color(0xFF1A1A1A), Color(0xFF000000)),
                 start = Offset(0f, 0f),
@@ -387,7 +385,7 @@ fun VipCard(level: Int, name: String, expiry: String, pulseScale: Float = 1f) {
             Color(0xFFDAA520),
             Color(0xFFFFD700).copy(alpha = 0.15f)
         )
-        else -> listOf( // 默认非VIP
+        else -> listOf(
             Brush.linearGradient(listOf(Color(0xFFE3F2FD), Color(0xFFBBDEFB))),
             Color(0xFF1565C0), Color(0xFF1976D2), Color.White.copy(alpha = 0.5f)
         )
@@ -623,7 +621,6 @@ fun VipExclusiveSettings(
             icon = Icons.Default.AutoAwesome, checked = enableParticles, onCheckedChange = { mainViewModel.setParticles(it) }
         )
 
-        // 粒子效果选择
         if (enableParticles) {
             val particleEffectType by mainViewModel.particleEffectType
             val effectNames = listOf("经典漂浮", "星光闪烁", "樱花飘落", "爱心漂浮", "气泡上升")
@@ -643,7 +640,6 @@ fun VipExclusiveSettings(
             )
         }
 
-        // 暗黑模式
         val darkMode = mainViewModel.darkMode.value
         val darkModeOptions = listOf("跟随系统", "浅色模式", "深色模式")
         ListItem(
@@ -731,7 +727,6 @@ fun ThemeSelectorSection(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Current theme preview
             val currentPreset = themePresets.getOrNull(currentThemeId) ?: themePresets[0]
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -773,7 +768,6 @@ fun ThemeSelectorSection(
 
             HorizontalDivider(thickness = 0.5.dp)
 
-            // Theme grid - 4 columns
             val chunkedThemes = themePresets.chunked(4)
             chunkedThemes.forEach { rowThemes ->
                 Row(
@@ -837,7 +831,6 @@ fun ThemeSelectorSection(
                             )
                         }
                     }
-                    // Fill remaining slots if less than 4
                     repeat(4 - rowThemes.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }

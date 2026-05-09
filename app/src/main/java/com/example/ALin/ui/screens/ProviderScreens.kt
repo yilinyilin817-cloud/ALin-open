@@ -78,15 +78,17 @@ fun ProviderListScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets.statusBars,
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
                         stringResource(R.string.nav_settings),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onMenuClick) {
+                    IconButton(onClick = onMenuClick, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu))
                     }
                 },
@@ -96,10 +98,10 @@ fun ProviderListScreen(
             )
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().navigationBarsPadding().widthIn(max = 600.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // LLM Models Section
@@ -354,9 +356,11 @@ fun AddEditProviderScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (provider == null) "添加服务商" else "编辑服务商") },
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                title = { Text(if (provider == null) "添加服务商" else "编辑服务商", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 8.dp)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }
