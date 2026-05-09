@@ -85,18 +85,18 @@ fun MainScreen() {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.width(300.dp),
+                modifier = Modifier.width(240.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // 背景装饰
-                    Box(modifier = Modifier.fillMaxWidth().height(200.dp).background(
+                    Box(modifier = Modifier.fillMaxWidth().height(140.dp).background(
                         Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), Color.Transparent))
                     ))
 
-                    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                        Spacer(modifier = Modifier.height(32.dp))
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)) {
+                        Spacer(modifier = Modifier.height(24.dp))
                         // User Profile & Logo Integrated Area
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

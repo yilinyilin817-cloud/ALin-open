@@ -77,11 +77,12 @@ fun ProviderListScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
+                windowInsets = WindowInsets.statusBars,
                 title = {
                     Text(
                         stringResource(R.string.nav_settings),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     )
                 },
                 navigationIcon = {
@@ -89,7 +90,7 @@ fun ProviderListScreen(
                         Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu))
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent
                 )
             )

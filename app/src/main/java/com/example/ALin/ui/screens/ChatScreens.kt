@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController // 引入键盘控制器
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -65,10 +64,14 @@ import com.example.ALin.data.db.ChatMessageEntity
 import com.example.ALin.ui.viewmodels.ChatViewModel
 import com.example.ALin.ui.viewmodels.MainViewModel
 import com.example.ALin.ui.viewmodels.UserViewModel
+import com.example.ALin.ui.viewmodels.VoiceCallViewModel
 import com.example.ALin.utils.ImageUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.gestures.detectTransformGestures
 import kotlin.math.roundToInt
 
 private val stickerRegex = Regex("<sticker:(.*?)>")
@@ -227,52 +230,51 @@ fun ChatScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.8f))) {
-                Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                if (isSearching) {
+            if (isSearching) {
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))) {
+                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                     SearchTopBar(query = searchQuery, onQueryChange = { searchQuery = it }, onClose = { isSearching = false; searchQuery = "" })
-                } else {
-                    TopAppBar(
-                        modifier = Modifier.fillMaxWidth(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        title = {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = if (isHomeScreen) (character?.name ?: stringResource(R.string.title_home)) else (character?.name ?: ""),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                )
-                                // 好感度等级显示
-                                character?.let { ch ->
-                                    val affinityLevel = com.example.ALin.utils.AffinityUtils.getLevel(ch.affinity)
-                                    val progress = com.example.ALin.utils.AffinityUtils.getProgress(ch.affinity)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(affinityLevel.icon, fontSize = 10.sp)
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(affinityLevel.name, fontSize = 10.sp, color = affinityLevel.color)
-                                        Spacer(Modifier.width(4.dp))
-                                        Box(modifier = Modifier.width(40.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.LightGray.copy(alpha = 0.3f))) {
-                                            Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(fraction = progress).clip(RoundedCornerShape(2.dp)).background(affinityLevel.color))
-                                        }
+                }
+            } else {
+                TopAppBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    windowInsets = WindowInsets.statusBars,
+                    title = {
+                        Column(verticalArrangement = Arrangement.Center) {
+                            Text(
+                                text = if (isHomeScreen) (character?.name ?: stringResource(R.string.title_home)) else (character?.name ?: ""),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                                maxLines = 1
+                            )
+                            character?.let { ch ->
+                                val affinityLevel = com.example.ALin.utils.AffinityUtils.getLevel(ch.affinity)
+                                val progress = com.example.ALin.utils.AffinityUtils.getProgress(ch.affinity)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(affinityLevel.icon, fontSize = 9.sp)
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(text = affinityLevel.name, fontSize = 9.sp, color = affinityLevel.color, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(modifier = Modifier.width(32.dp).height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))) {
+                                        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(fraction = progress.coerceAtLeast(0.05f)).clip(CircleShape).background(affinityLevel.color))
                                     }
                                 }
-                                if (isLoading) Text("正在输入...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                        },
-                        navigationIcon = {
-                            if (isHomeScreen) IconButton(onClick = {
-                                showTools = false
-                                keyboardController?.hide()
-                                onMenuClick()
-                            }) { Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu)) }
-                            else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.desc_back)) }
-                        },
-                        actions = {
-                            IconButton(onClick = { showChatInfo = true }) { Icon(Icons.Default.MoreHoriz, contentDescription = "聊天信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                    )
-                }
+                            if (isLoading) {
+                                Text("正在输入...", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        if (isHomeScreen) IconButton(onClick = { showTools = false; keyboardController?.hide(); onMenuClick() }) { Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.desc_menu)) }
+                        else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.desc_back)) }
+                    },
+                    actions = {
+                        IconButton(onClick = { showChatInfo = true }) { Icon(Icons.Default.MoreHoriz, contentDescription = "聊天信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
+                )
             }
         },
         bottomBar = {
