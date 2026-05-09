@@ -457,6 +457,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("particles", enable).apply()
     }
 
+    // Particle effect type: 0=classic, 1=stardust, 2=sakura, 3=hearts, 4=bubbles
+    private val _particleEffectType = mutableIntStateOf(prefs.getInt("particleEffectType", 0))
+    val particleEffectType: State<Int> = _particleEffectType
+    fun setParticleEffectType(type: Int) {
+        _particleEffectType.intValue = type
+        prefs.edit().putInt("particleEffectType", type).apply()
+    }
+
     // Theme selection (VIP exclusive themes)
     private val _themeId = mutableIntStateOf(prefs.getInt("themeId", 0))
     val themeId: State<Int> = _themeId
