@@ -95,11 +95,14 @@ fun ProviderListScreen(
             )
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
 
                 // LLM Models Section
                 item {
@@ -224,6 +227,20 @@ fun ProviderListScreen(
                         Column(
                             modifier = Modifier.padding(16.dp)
                         ) {
+                            // 消息字体大小
+                            var fSize by remember { mutableFloatStateOf(mainViewModel.fontSize.value) }
+                            Column {
+                                Text("聊天消息字体大小: ${fSize.toInt()}sp", style = MaterialTheme.typography.bodyMedium)
+                                Slider(
+                                    value = fSize,
+                                    onValueChange = { fSize = it },
+                                    onValueChangeFinished = { mainViewModel.setFontSize(fSize) },
+                                    valueRange = 12f..24f,
+                                    steps = 11
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+
                             // 增加透明度设置 Slider
                             var transparency by remember { mutableFloatStateOf(mainViewModel.chatBackgroundOpacity.value) }
                             Column {
@@ -264,27 +281,24 @@ fun ProviderListScreen(
                                 currentImagePath = mainViewModel.momentsBackgroundPath.value,
                                 onImagePicked = { path -> mainViewModel.setMomentsBackground(path) }
                             )
-                        }
-                    }
-                }
             }
         }
-    }
 
-    if (isAddingCharacter) {
-        AddEditCharacterDialog(
-            character = null,
-            onDismiss = { isAddingCharacter = false },
-            onSave = { characterViewModel.saveCharacter(it); isAddingCharacter = false }
-        )
-    }
+        if (isAddingCharacter) {
+            AddEditCharacterDialog(
+                character = null,
+                onDismiss = { isAddingCharacter = false },
+                onSave = { characterViewModel.saveCharacter(it); isAddingCharacter = false }
+            )
+        }
 
-    if (showCharacterDialog != null) {
-        AddEditCharacterDialog(
-            character = showCharacterDialog,
-            onDismiss = { showCharacterDialog = null },
-            onSave = { characterViewModel.saveCharacter(it); showCharacterDialog = null }
-        )
+        if (showCharacterDialog != null) {
+            AddEditCharacterDialog(
+                character = showCharacterDialog,
+                onDismiss = { showCharacterDialog = null },
+                onSave = { characterViewModel.saveCharacter(it); showCharacterDialog = null }
+            )
+        }
     }
 }
 
@@ -964,20 +978,26 @@ fun LlmProviderDetail(
         ) {
             Button(
                 onClick = { onSync(currentProvider) },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                modifier = Modifier.weight(1f).height(42.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                contentPadding = PaddingValues(horizontal = 4.dp)
             ) {
-                Text(stringResource(R.string.btn_manual_sync))
+                Icon(Icons.Default.Sync, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.btn_manual_sync), fontSize = 13.sp)
             }
 
             Button(
                 onClick = { onUpdate(currentProvider) },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                modifier = Modifier.weight(1f).height(42.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                contentPadding = PaddingValues(horizontal = 4.dp)
             ) {
-                Text("保存配置")
+                Icon(Icons.Default.Save, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("保存配置", fontSize = 13.sp)
             }
         }
     }
@@ -997,10 +1017,10 @@ fun CompanionBehaviorSettings(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(40.dp).background(Color(0xFFF5F5F5), RoundedCornerShape(8.dp)),
+                modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.MailOutline, null, modifier = Modifier.size(20.dp), tint = Color.Gray)
+                Icon(Icons.Default.MailOutline, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1018,10 +1038,10 @@ fun CompanionBehaviorSettings(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(40.dp).background(Color(0xFFF5F5F5), RoundedCornerShape(8.dp)),
+                modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.NotificationsNone, null, modifier = Modifier.size(20.dp), tint = Color.Gray)
+                Icon(Icons.Default.NotificationsNone, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1044,7 +1064,7 @@ fun CompanionBehaviorSettings(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFFF8F9FE), RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -1072,14 +1092,14 @@ fun TimeAdjustmentRow(label: String, time: String, onTimeChange: (String) -> Uni
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Surface(
-            color = Color(0xFFE8EAF6),
+            color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(8.dp)
         ) {
             Text(
                 text = time,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF3F51B5)
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }
@@ -1095,7 +1115,7 @@ fun TimeAdjustmentRow(label: String, time: String, onTimeChange: (String) -> Uni
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .background(Color(0xFFE0E0E0), CircleShape)
+                .background(MaterialTheme.colorScheme.outlineVariant, CircleShape)
         )
         val hour = time.split(":").firstOrNull()?.toFloatOrNull() ?: 0f
         val progress = hour / 24f
@@ -1103,11 +1123,11 @@ fun TimeAdjustmentRow(label: String, time: String, onTimeChange: (String) -> Uni
             modifier = Modifier
                 .fillMaxWidth(progress.coerceIn(0.1f, 1f))
                 .height(8.dp)
-                .background(Color(0xFF3F51B5), CircleShape)
+                .background(MaterialTheme.colorScheme.primary, CircleShape)
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             repeat(12) {
-                Box(modifier = Modifier.size(4.dp).background(Color.White, CircleShape))
+                Box(modifier = Modifier.size(4.dp).background(MaterialTheme.colorScheme.surface, CircleShape))
             }
         }
     }

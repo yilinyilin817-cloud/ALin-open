@@ -105,6 +105,7 @@ fun ChatScreen(
     val bubbleStyle by mainViewModel.bubbleStyle
     val enableParticles by mainViewModel.enableParticles
     val particleEffectType by mainViewModel.particleEffectType
+    val chatFontSize by mainViewModel.fontSize
 
     // 导出聊天记录
     val exportedText by viewModel.exportedText.collectAsState()
@@ -370,6 +371,7 @@ fun ChatScreen(
                         userAvatarPath = userAvatarPath,
                         bubbleStyle = bubbleStyle,
                         streamerOffsetState = streamerOffsetState,
+                        fontSize = chatFontSize,
                         isFirstInGroup = isFirstInGroup,
                         showTimestamp = character?.showTimestamp == true,
                         onAvatarDoubleClick = { isUserAvatar ->
@@ -783,6 +785,7 @@ fun MessageBubble(
     userAvatarPath: String?,
     bubbleStyle: Int,
     streamerOffsetState: State<Float>,
+    fontSize: Float = 16f,
     isFirstInGroup: Boolean,
     showTimestamp: Boolean = false,
     onAvatarDoubleClick: (Boolean) -> Unit,
@@ -929,7 +932,7 @@ fun MessageBubble(
                     if (cleanText.isNotBlank()) {
                         Text(
                             text = cleanText,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.4f).sp),
                             color = if (isUser && bubbleStyle > 0) {
                                 when (bubbleStyle) {
                                     3 -> Color(0xFFFFD700)

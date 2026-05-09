@@ -488,6 +488,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _enableReadReceipt.value = enable
         prefs.edit().putBoolean("readReceipt", enable).apply()
     }
+
+    // Message Font Size: 12..24, default 16
+    private val _fontSize = mutableFloatStateOf(prefs.getFloat("fontSize", 16f))
+    val fontSize: State<Float> = _fontSize
+    fun setFontSize(size: Float) {
+        _fontSize.floatValue = size
+        prefs.edit().putFloat("fontSize", size).apply()
+    }
 }
 
 class TtsProviderViewModel(private val repository: AlinRepository) : ViewModel() {

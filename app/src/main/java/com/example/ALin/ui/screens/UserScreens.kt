@@ -112,6 +112,51 @@ fun MemberCenterScreen(
                 )
             }
 
+            // Member Growth Progress
+            item {
+                val currentPoints = pointsInfo?.totalPoints ?: 0
+                val nextLevelPoints = when(vipStatus?.vipLevel ?: 0) {
+                    0 -> 500
+                    1 -> 1500
+                    2 -> 3000
+                    3 -> 6000
+                    4 -> 10000
+                    else -> 20000
+                }
+                val progress = (currentPoints.toFloat() / nextLevelPoints).coerceIn(0f, 1f)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("等级成长", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                        Text("${currentPoints} / ${nextLevelPoints}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "再获得 ${nextLevelPoints - currentPoints} 积分即可升级至下一级会员",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     InfoCard(
@@ -181,6 +226,32 @@ fun MemberCenterScreen(
                         trailingContent = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier.clickable { showRedeemDialog = true }
                     )
+                }
+            }
+
+            // VIP Privileges Comparison
+            item {
+                Text(
+                    "会员特权",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PrivilegeItem("聊天记录云端同步", true, isVip)
+                    PrivilegeItem("无限聊天次数", true, isVip)
+                    PrivilegeItem("专属流光气泡", false, isVip)
+                    PrivilegeItem("多种粒子动效", false, isVip)
+                    PrivilegeItem("自定义启动页", false, isVip)
+                    PrivilegeItem("语音回复功能", false, isVip)
                 }
             }
 
