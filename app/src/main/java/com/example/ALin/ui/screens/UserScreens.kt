@@ -541,6 +541,26 @@ fun VipExclusiveSettings(
             icon = Icons.Default.AutoAwesome, checked = enableParticles, onCheckedChange = { mainViewModel.setParticles(it) }
         )
 
+        // 粒子效果选择
+        if (enableParticles) {
+            val particleEffectType by mainViewModel.particleEffectType
+            val effectNames = listOf("经典漂浮", "星光闪烁", "樱花飘落", "爱心漂浮", "气泡上升")
+            val effectIcons = listOf(Icons.Default.AutoAwesome, Icons.Default.Star, Icons.Default.LocalFlorist, Icons.Default.Favorite, Icons.Default.BubbleChart)
+            ListItem(
+                headlineContent = { Text("粒子风格") },
+                supportingContent = { Text("当前：${effectNames.getOrElse(particleEffectType) { "经典漂浮" }}") },
+                leadingContent = { Icon(effectIcons.getOrElse(particleEffectType) { Icons.Default.AutoAwesome }, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary) },
+                trailingContent = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(onClick = { mainViewModel.setParticleEffectType((particleEffectType + 1) % effectNames.size) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            )
+        }
+
         // 暗黑模式
         val darkMode = mainViewModel.darkMode.value
         val darkModeOptions = listOf("跟随系统", "浅色模式", "深色模式")

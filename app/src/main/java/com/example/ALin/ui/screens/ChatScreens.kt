@@ -104,6 +104,7 @@ fun ChatScreen(
     val userAvatarPath = mainViewModel.userAvatarPath.value
     val bubbleStyle by mainViewModel.bubbleStyle
     val enableParticles by mainViewModel.enableParticles
+    val particleEffectType by mainViewModel.particleEffectType
 
     // 导出聊天记录
     val exportedText by viewModel.exportedText.collectAsState()
@@ -131,6 +132,21 @@ fun ChatScreen(
 
     // 【新增】：键盘控制器
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    // 好感度升级提示
+    val snackbarHostState = remember { SnackbarHostState() }
+    var lastAffinityLevel by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(character?.affinity) {
+        val currentAffinity = character?.affinity ?: 0
+        val currentLevel = com.example.ALin.utils.AffinityUtils.getLevel(currentAffinity).level
+        if (lastAffinityLevel >= 0 && currentLevel > lastAffinityLevel) {
+            val rewardText = com.example.ALin.utils.AffinityUtils.getLevelUpReward(currentLevel)
+            if (rewardText.isNotBlank()) {
+                snackbarHostState.showSnackbar(rewardText, duration = SnackbarDuration.Long)
+            }
+        }
+        lastAffinityLevel = currentLevel
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "streamer")
     val streamerOffsetState = infiniteTransition.animateFloat(
@@ -287,7 +303,7 @@ fun ChatScreen(
                 AsyncImage(model = bgModel, contentDescription = "聊天背景", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = bgOpacity)
             }
             if (enableParticles) {
-                ParticleEffectCanvas(modifier = Modifier.fillMaxSize())
+                ParticleEffectCanvas(modifier = Modifier.fillMaxSize(), effectType = particleEffectType)
             }
 
             // 引用回复栏
@@ -545,28 +561,203 @@ fun VoiceCallFloatingOverlay(
     }
 }
 
-class Particle {
-    var x = 0f; var y = 0f; var radius = (2..6).random().toFloat(); var alpha = Math.random().toFloat() * 0.6f + 0.1f; var speed = Math.random().toFloat() * 1.5f + 0.5f; private var initialized = false
-    fun update(width: Float, height: Float) {
-        if (!initialized) { x = Math.random().toFloat() * width; y = Math.random().toFloat() * height; initialized = true }
+// ==================== 粒子效果系统 ====================
+
+open class BaseParticle {
+    var x = 0f; var y = 0f
+    var radius = (2..6).random().toFloat()
+    var alpha = Math.random().toFloat() * 0.6f + 0.1f
+    var speed = Math.random().toFloat() * 1.5f + 0.5f
+    var phase = Math.random().toFloat() * 6.28f // 用于摇摆动画的相位
+    var initialized = false
+
+    open fun init(width: Float, height: Float) {
+        if (!initialized) {
+            x = Math.random().toFloat() * width
+            y = Math.random().toFloat() * height
+            initialized = true
+        }
+    }
+
+    open fun update(width: Float, height: Float) {
+        init(width, height)
         y -= speed
-        if (y < -10f) { y = height + 10f; x = Math.random().toFloat() * width; alpha = Math.random().toFloat() * 0.6f + 0.1f }
+        if (y < -10f) {
+            y = height + 10f
+            x = Math.random().toFloat() * width
+            alpha = Math.random().toFloat() * 0.6f + 0.1f
+        }
     }
 }
 
-@Composable
-fun ParticleEffectCanvas(modifier: Modifier = Modifier) {
-    val particles = remember { List(40) { Particle() } }
-    val infiniteTransition = rememberInfiniteTransition(label = "particles")
-    val tick by infiniteTransition.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = infiniteRepeatable(animation = tween(1000, easing = LinearEasing), repeatMode = RepeatMode.Restart), label = "tick")
+class StardustParticle : BaseParticle() {
+    private var twinklePhase = Math.random().toFloat() * 6.28f
+    private var twinkleSpeed = Math.random().toFloat() * 0.04f + 0.02f
 
-    val particleColor = MaterialTheme.colorScheme.primary
+    override fun update(width: Float, height: Float) {
+        init(width, height)
+        twinklePhase += twinkleSpeed
+        alpha = (0.3f + 0.4f * kotlin.math.sin(twinklePhase)).coerceIn(0.05f, 0.7f)
+        radius = (1.5f + 1.5f * kotlin.math.sin(twinklePhase * 0.7f)).coerceIn(1f, 4f)
+        // 缓慢漂移
+        x += kotlin.math.sin(phase + twinklePhase * 0.3f) * 0.3f
+        y -= speed * 0.2f
+        if (y < -10f) { y = height + 10f; x = Math.random().toFloat() * width }
+    }
+}
+
+class SakuraParticle : BaseParticle() {
+    private var swayAmplitude = Math.random().toFloat() * 80f + 30f
+    private var swaySpeed = Math.random().toFloat() * 0.02f + 0.01f
+    private var rotationSpeed = Math.random().toFloat() * 0.03f + 0.01f
+
+    override fun init(width: Float, height: Float) {
+        if (!initialized) {
+            x = Math.random().toFloat() * width
+            y = -Math.random().toFloat() * height * 0.5f // 从顶部上方开始
+            radius = (3..8).random().toFloat()
+            alpha = Math.random().toFloat() * 0.4f + 0.2f
+            speed = Math.random().toFloat() * 0.8f + 0.3f
+            initialized = true
+        }
+    }
+
+    override fun update(width: Float, height: Float) {
+        init(width, height)
+        phase += swaySpeed
+        y += speed
+        x += kotlin.math.sin(phase) * swayAmplitude * 0.02f
+        if (y > height + 20f) {
+            y = -20f
+            x = Math.random().toFloat() * width
+        }
+    }
+}
+
+class HeartParticle : BaseParticle() {
+    override fun init(width: Float, height: Float) {
+        if (!initialized) {
+            x = Math.random().toFloat() * width
+            y = height + Math.random().toFloat() * 50f
+            radius = (4..10).random().toFloat()
+            alpha = Math.random().toFloat() * 0.4f + 0.15f
+            speed = Math.random().toFloat() * 0.6f + 0.3f
+            initialized = true
+        }
+    }
+
+    override fun update(width: Float, height: Float) {
+        init(width, height)
+        phase += 0.015f
+        y -= speed
+        x += kotlin.math.sin(phase) * 0.5f
+        alpha = (0.15f + 0.15f * kotlin.math.sin(phase * 2f)).coerceIn(0.05f, 0.4f)
+        if (y < -20f) {
+            y = height + 20f
+            x = Math.random().toFloat() * width
+        }
+    }
+}
+
+class BubbleParticle : BaseParticle() {
+    override fun init(width: Float, height: Float) {
+        if (!initialized) {
+            x = Math.random().toFloat() * width
+            y = height + Math.random().toFloat() * 50f
+            radius = (5..14).random().toFloat()
+            alpha = Math.random().toFloat() * 0.2f + 0.05f
+            speed = Math.random().toFloat() * 0.5f + 0.2f
+            initialized = true
+        }
+    }
+
+    override fun update(width: Float, height: Float) {
+        init(width, height)
+        phase += 0.01f
+        y -= speed
+        x += kotlin.math.sin(phase) * 0.8f
+        radius += 0.01f // 气泡缓慢膨胀
+        alpha = (alpha - 0.0005f).coerceAtLeast(0.02f)
+        if (y < -20f || alpha <= 0.02f) {
+            y = height + 20f
+            x = Math.random().toFloat() * width
+            radius = (5..14).random().toFloat()
+            alpha = Math.random().toFloat() * 0.2f + 0.05f
+        }
+    }
+}
+
+/**
+ * 多种粒子效果 Canvas
+ * @param effectType 0=经典漂浮, 1=星光闪烁, 2=樱花飘落, 3=心形漂浮, 4=气泡上升
+ */
+@Composable
+fun ParticleEffectCanvas(modifier: Modifier = Modifier, effectType: Int = 0) {
+    val particles = remember(effectType) {
+        when (effectType) {
+            1 -> List(50) { StardustParticle() }
+            2 -> List(25) { SakuraParticle() }
+            3 -> List(20) { HeartParticle() }
+            4 -> List(15) { BubbleParticle() }
+            else -> List(40) { BaseParticle() }
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "particles")
+    val tick by infiniteTransition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(1000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "tick"
+    )
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val heartColor = Color(0xFFE91E63)
+    val sakuraColor = Color(0xFFF48FB1)
 
     Canvas(modifier = modifier) {
         tick.hashCode()
         particles.forEach { particle ->
             particle.update(size.width, size.height)
-            drawCircle(color = particleColor.copy(alpha = particle.alpha), radius = particle.radius, center = Offset(particle.x, particle.y))
+            val color = when (effectType) {
+                2 -> sakuraColor.copy(alpha = particle.alpha)
+                3 -> heartColor.copy(alpha = particle.alpha)
+                else -> primaryColor.copy(alpha = particle.alpha)
+            }
+            when (effectType) {
+                3 -> {
+                    // 绘制心形
+                    val r = particle.radius
+                    val cx = particle.x
+                    val cy = particle.y
+                    drawCircle(color = color, radius = r * 0.5f, center = Offset(cx - r * 0.3f, cy - r * 0.2f))
+                    drawCircle(color = color, radius = r * 0.5f, center = Offset(cx + r * 0.3f, cy - r * 0.2f))
+                    drawCircle(color = color, radius = r * 0.35f, center = Offset(cx, cy + r * 0.15f))
+                }
+                4 -> {
+                    // 绘制气泡（空心圆）
+                    drawCircle(
+                        color = color,
+                        radius = particle.radius,
+                        center = Offset(particle.x, particle.y),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f)
+                    )
+                    // 高光
+                    drawCircle(
+                        color = Color.White.copy(alpha = particle.alpha * 0.5f),
+                        radius = particle.radius * 0.2f,
+                        center = Offset(particle.x - particle.radius * 0.3f, particle.y - particle.radius * 0.3f)
+                    )
+                }
+                2 -> {
+                    // 樱花花瓣（椭圆效果用多个小圆模拟）
+                    drawCircle(color = color, radius = particle.radius * 0.6f, center = Offset(particle.x, particle.y))
+                    drawCircle(color = color.copy(alpha = particle.alpha * 0.6f), radius = particle.radius * 0.4f, center = Offset(particle.x + particle.radius * 0.3f, particle.y + particle.radius * 0.2f))
+                    drawCircle(color = color.copy(alpha = particle.alpha * 0.6f), radius = particle.radius * 0.4f, center = Offset(particle.x - particle.radius * 0.3f, particle.y + particle.radius * 0.2f))
+                }
+                else -> {
+                    drawCircle(color = color, radius = particle.radius, center = Offset(particle.x, particle.y))
+                }
+            }
         }
     }
 }
