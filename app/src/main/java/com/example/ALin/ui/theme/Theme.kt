@@ -1,0 +1,67 @@
+package com.example.ALin.ui.theme
+
+import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+
+data class ThemeColors(
+    val bubbleGradientStart: androidx.compose.ui.graphics.Color,
+    val bubbleGradientEnd: androidx.compose.ui.graphics.Color,
+    val particleColor: androidx.compose.ui.graphics.Color,
+    val currentPreset: ThemePreset
+)
+
+val LocalThemeColors = staticCompositionLocalOf {
+    ThemeColors(
+        bubbleGradientStart = androidx.compose.ui.graphics.Color(0xFF95EC69),
+        bubbleGradientEnd = androidx.compose.ui.graphics.Color(0xFF7ED957),
+        particleColor = androidx.compose.ui.graphics.Color(0xFFF48FB1),
+        currentPreset = themePresets[0]
+    )
+}
+
+@Composable
+fun ALinTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    themeId: Int = 0,
+    darkMode: Int = 0, // 0=跟随系统, 1=浅色, 2=深色
+    content: @Composable () -> Unit
+) {
+    val isDark = when (darkMode) {
+        1 -> false
+        2 -> true
+        else -> darkTheme // 跟随系统
+    }
+    val preset = themePresets.getOrNull(themeId) ?: themePresets[0]
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        isDark -> preset.toDarkColorScheme()
+        else -> preset.toLightColorScheme()
+    }
+
+    val themeColors = ThemeColors(
+        bubbleGradientStart = preset.bubbleGradientStart,
+        bubbleGradientEnd = preset.bubbleGradientEnd,
+        particleColor = preset.particleColor,
+        currentPreset = preset
+    )
+
+    CompositionLocalProvider(LocalThemeColors provides themeColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
+}
